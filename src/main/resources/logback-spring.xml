@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <springProperty scope="local" name="LOGSTASH_DESTINO" source="app.logstash.destino" defaultValue="localhost:5000"/>
+
+    <!--
+      Logs estruturados em JSON (logstash-logback-encoder).
+      Mascaramento LGPD em 3 camadas:
+        1) a aplicacao so coloca CPF/e-mail mascarados no MDC e nunca no texto da mensagem;
+        2) o encoder abaixo mascara qualquer CPF/e-mail que escape em qualquer campo do JSON;
+        3) o Logstash (logstash.conf) aplica o mascaramento novamente antes de indexar.
+    -->
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <customFields>{"service":"customer-service","env":"local"}</customFields>
+            <includeMdcKeyName>trace_id</includeMdcKeyName>
+            <includeMdcKeyName>user_id</includeMdcKeyName>
+            <includeMdcKeyName>operacao</includeMdcKeyName>
+            <includeMdcKeyName>cpf</includeMdcKeyName>
+            <includeMdcKeyName>email</includeMdcKeyName>
+            <jsonGeneratorDecorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
+                <valueMask>
+                    <value>\d{3}\.\d{3}\.\d{3}(?=-\d{2})</value>
+                    <mask>***.***.***</mask>
+                </valueMask>
+                <valueMask>
+                    <value>(?&lt;=[A-Za-z0-9._%+-]{3})[A-Za-z0-9._%+-]+(?=@)</value>
+                    <mask>****</mask>
+                </valueMask>
+            </jsonGeneratorDecorator>
+        </encoder>
+    </appender>
+
+    <appender name="LOGSTASH" class="net.logstash.logback.appender.LogstashTcpSocketAppender">
+        <destination>${LOGSTASH_DESTINO}</destination>
+        <reconnectionDelay>5 seconds</reconnectionDelay>
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <customFields>{"service":"customer-service","env":"local"}</customFields>
+            <includeMdcKeyName>trace_id</includeMdcKeyName>
+            <includeMdcKeyName>user_id</includeMdcKeyName>
+            <includeMdcKeyName>operacao</includeMdcKeyName>
+            <includeMdcKeyName>cpf</includeMdcKeyName>
+            <includeMdcKeyName>email</includeMdcKeyName>
+            <jsonGeneratorDecorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
+                <valueMask>
+                    <value>\d{3}\.\d{3}\.\d{3}(?=-\d{2})</value>
+                    <mask>***.***.***</mask>
+                </valueMask>
+                <valueMask>
+                    <value>(?&lt;=[A-Za-z0-9._%+-]{3})[A-Za-z0-9._%+-]+(?=@)</value>
+                    <mask>****</mask>
+                </valueMask>
+            </jsonGeneratorDecorator>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="STDOUT"/>
+        <appender-ref ref="LOGSTASH"/>
+    </root>
+</configuration>

@@ -1,0 +1,111 @@
+# Regras de alerta do Grafana Alerting, carregadas automaticamente na subida do Grafana.
+# Todas consideram apenas os endpoints de negocio (/api/clientes...).
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: slo-api-clientes
+    folder: SRE - API de Clientes
+    interval: 10s
+    rules:
+      # 1) Burn rate (fast burn): o error budget esta sendo consumido 14,4x mais rapido que o sustentavel.
+      - uid: alerta-burn-rate
+        title: "Burn rate alto - consumo acelerado do error budget"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                ((sum(rate(http_server_requests_seconds_count{application="customer-service",uri=~"/api/clientes.*",status=~"5.."}[5m])) or vector(0))
+                / sum(rate(http_server_requests_seconds_count{application="customer-service",uri=~"/api/clientes.*"}[5m])))
+                / 0.005
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [14.4] }
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+          slo: disponibilidade
+        annotations:
+          __dashboardUid__: sre-clientes
+          __panelId__: "11"
+          summary: "Burn rate acima de 14,4x na janela de 5 minutos"
+          description: "Taxa de erro 5xx esta consumindo o error budget (SLO 99,5%) mais de 14,4x mais rapido que o sustentavel. Valor atual: {{ printf \"%.1f\" $values.A.Value }}x"
+
+      # 2) Taxa de erro 5xx acima do SLO (0,5%).
+      - uid: alerta-taxa-erro
+        title: "Taxa de erro 5xx acima do SLO (0,5%)"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                (sum(rate(http_server_requests_seconds_count{application="customer-service",uri=~"/api/clientes.*",status=~"5.."}[5m])) or vector(0))
+                / sum(rate(http_server_requests_seconds_count{application="customer-service",uri=~"/api/clientes.*"}[5m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.005] }
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+          slo: disponibilidade
+        annotations:
+          __dashboardUid__: sre-clientes
+          __panelId__: "4"
+          summary: "Taxa de erro 5xx acima de 0,5% nos ultimos 5 minutos"
+          description: "Taxa de erro atual: {{ humanizePercentage $values.A.Value }}"
+
+      # 3) Latencia P95 acima do SLO (250 ms).
+      - uid: alerta-latencia-p95
+        title: "Latencia P95 acima do SLO (250 ms)"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{application="customer-service",uri=~"/api/clientes.*"}[5m])))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.25] }
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+          slo: latencia
+        annotations:
+          __dashboardUid__: sre-clientes
+          __panelId__: "3"
+          summary: "P95 de latencia acima de 250 ms nos ultimos 5 minutos"
+          description: "P95 atual: {{ humanizeDuration $values.A.Value }}"

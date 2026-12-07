@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  # Aplicacao Spring Boot rodando no host Windows (fora do Docker)
+  - job_name: "customer-service"
+    metrics_path: "/actuator/prometheus"
+    static_configs:
+      - targets: ["host.docker.internal:8080"]
+        labels:
+          environment: "local-windows"
+
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]

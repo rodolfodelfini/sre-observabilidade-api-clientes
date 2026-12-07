@@ -1,0 +1,93 @@
+# Projeto com nome proprio para nao colidir com outros containers da maquina.
+name: sre-clientes
+
+networks:
+  observability-net:
+    driver: bridge
+
+volumes:
+  es-data:
+  prometheus-data:
+  grafana-data:
+
+services:
+  # ==========================================
+  # STACK METRICS: PROMETHEUS + GRAFANA
+  # ==========================================
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+    # A API roda no host Windows; host-gateway aponta o nome host.docker.internal para ele.
+    # HOST_WINDOWS_IP (opcional) permite informar o IP do host manualmente.
+    extra_hosts:
+      - "host.docker.internal:${HOST_WINDOWS_IP:-host-gateway}"
+    networks:
+      - observability-net
+
+  grafana:
+    image: grafana/grafana:10.4.0
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+    networks:
+      - observability-net
+
+  # ==========================================
+  # STACK LOGS (ELK): ELASTICSEARCH + LOGSTASH + KIBANA
+  # ==========================================
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.10.4
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - xpack.security.http.ssl.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    networks:
+      - observability-net
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.10.4
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+    depends_on:
+      - elasticsearch
+    networks:
+      - observability-net
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.10.4
+    restart: unless-stopped
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    depends_on:
+      - elasticsearch
+    networks:
+      - observability-net

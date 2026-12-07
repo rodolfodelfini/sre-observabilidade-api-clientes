@@ -1,0 +1,47 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: customer-service
+  datasource:
+    url: jdbc:h2:mem:customerdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driverClassName: org.h2.Driver
+    username: sa
+    password: ""
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    show-sql: false
+
+# Injecao de falhas (pode ser alterada em tempo de execucao via PUT /api/caos)
+app:
+  caos:
+    taxa-falha: 0
+    latencia-extra-ms: 0
+  logstash:
+    destino: localhost:5000
+
+# Actuator + Micrometer -> /actuator/prometheus
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      # buckets fixos nos limites dos SLOs de latencia (permite medir "% de requisicoes < 250ms")
+      slo:
+        http.server.requests: 100ms,250ms,500ms,1s
